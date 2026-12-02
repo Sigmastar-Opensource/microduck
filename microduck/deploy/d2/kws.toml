@@ -1,0 +1,29 @@
+# D2 voice control. Run duck-kws with no subcommand to capture the native microphone.
+wake_word = "小鸭"
+command_window_ms = 5000
+socket = "/run/robotd.sock"
+playback_device = "plughw:0"
+sound_bank = "/customer/microduck/sounds"
+prompt = true
+playback_tail_ms = 250
+action_timeout_ms = 15000
+
+# Joint targets in radians. Calibrate on D2; these are conservative initial values.
+head_amplitude = 0.18
+# A bounded forward motion, not a measured distance or exact gait step.
+step_speed = 0.04
+step_ms = 400
+
+# Echo is kept in RAM, at most 8 seconds. Pitch shift also changes duration.
+echo_pitch = 1.25
+echo_max_ms = 8000
+echo_silence_ms = 800
+voice_rms = 0.012
+
+# Omitting bindings uses the built-in Chinese command list in duck-kws.
+# A bindings array replaces that list in full. Each keyword must also occur in
+# policies/kws/keywords.txt with its model pinyin tokens.
+# [[bindings]]
+# keyword = "鞠躬"
+# action = "skill"
+# skill = "custom_12345678"

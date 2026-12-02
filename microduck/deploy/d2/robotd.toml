@@ -1,0 +1,29 @@
+# D2 / SSC029D with the external TLV320AIC3104 codec.
+# Install the package at /customer/microduck. BSP supplies the kernel and ALSA tools.
+
+[control]
+hz = 50
+
+[bus]
+protocol = "feetech"
+port = "/dev/ttyS2"
+feetech_calibration = "/customer/microduck/etc/hd1910-calibration.toml"
+
+[policy]
+enabled = true
+mode = "walk"
+walk = "/customer/microduck/policies/current/walk/policy.onnx"
+stand = "none"
+sitstand = "/customer/microduck/policies/current/sitstand/policy.onnx"
+ground_pick = "/customer/microduck/policies/current/ground_pick/policy.onnx"
+kick_left = "/customer/microduck/policies/current/kick_left/policy.onnx"
+kick_right = "/customer/microduck/policies/current/kick_right/policy.onnx"
+roulade = "/customer/microduck/policies/current/roulade/policy.onnx"
+
+[audio]
+enabled = true
+device = "plughw:0"
+bank = "/customer/microduck/sounds"
+greet = true
+# Petting detection is disabled on D2.
+pet_detect = false

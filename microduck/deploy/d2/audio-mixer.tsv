@@ -1,0 +1,23 @@
+# ALSA control name<TAB>value. Keep literal tabs between the two fields.
+# Line Playback Switch is owned by audio-init.sh: mute before setup, unmute on success.
+# SigmaStar external-codec route; I2C, pinmux and clocks are provided by the BSP.
+DAC_SEL	AO_DETACH
+I2S_TXA_SEL	DMA
+AI_MCH_01_SEL	I2S_RXA_01
+I2S_TXA_01 Playback Volume	511,511
+# Bring-up levels: PCM -12 dB, DAC-to-line 0 dB, line output stage 0 dB.
+PCM Playback Volume	103,103
+Line DAC Playback Volume	118,118
+Line Playback Volume	0,0
+# Mic3R -> right ADC, +30 dB PGA. Capture stereo and explicitly select right.
+Right PGA Mixer Mic3R Switch	on
+Left PGA Mixer Mic3R Switch	off
+Left PGA Mixer Mic3L Switch	off
+Right PGA Mixer Mic3L Switch	off
+Right PGA Mixer Line1R Switch	off
+Right PGA Mixer Line1L Switch	off
+Left PGA Mixer Line1R Switch	off
+Left PGA Mixer Line1L Switch	off
+Right PGA Mixer Line2R Switch	off
+PGA Capture Switch	on,on
+PGA Capture Volume	60,60

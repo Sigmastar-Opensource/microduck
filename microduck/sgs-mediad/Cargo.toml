@@ -1,0 +1,25 @@
+[package]
+name = "sgs-mediad"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "D2 MJPEG snapshot server: sensor PAD2 -> VIF -> ISP -> SCL -> VENC(JPEG) over HTTP"
+
+[features]
+default = []
+sdk = ["sgs-mi/media"]
+
+[dependencies]
+sgs-mi = { path = "../sgs-mi", default-features = false }
+anyhow = "1"
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+
+# D2 always needs the MI backend. Host tests can still opt in with `--features sdk`.
+[target.armv7-unknown-linux-gnueabihf.dependencies]
+sgs-mi = { path = "../sgs-mi", features = ["media"] }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"

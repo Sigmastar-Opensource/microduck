@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Microduck Wi-Fi 配置</title>
+<style>
+  body { margin: 0; background: #eff2f5; color: #192533; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 32rem; margin: 2rem auto; padding: 1.5rem; background: white; border-radius: 1rem; }
+  h1 { margin-top: 0; font-size: 1.5rem; }
+  form, label { display: grid; gap: .35rem; }
+  form { gap: .9rem; }
+  input, button { box-sizing: border-box; min-height: 44px; border-radius: .5rem; padding: .5rem .7rem; font: inherit; }
+  input { width: 100%; border: 1px solid #b7c2cd; }
+  button { border: none; background: #1355ac; color: white; font-weight: 650; }
+  button:disabled { opacity: .5; }
+  #status { min-height: 3em; }
+  @media (max-width: 35rem) { main { margin: .75rem; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>配置 Microduck Wi-Fi</h1>
+  <p>选择或输入路由器上的 WPA2 Wi-Fi 名称。切网时手机会断开鸭子热点。</p>
+  <form id="setup">
+    <label>Wi-Fi 名称 <input id="ssid" list="networks" autocomplete="off" required maxlength="32"></label>
+    <datalist id="networks"></datalist>
+    <label>Wi-Fi 密码 <input id="password" type="password" autocomplete="off" required minlength="8" maxlength="63"></label>
+    <button id="submit" disabled>连接 Wi-Fi</button>
+  </form>
+  <p id="status" role="status" aria-live="polite">正在读取配网状态…</p>
+  <p>如果连上了路由器，请把手机切到同一个 Wi-Fi，在路由器的设备列表中找到鸭子的地址，然后打开该地址的 8081 端口。连接失败时，重新连接鸭子热点并打开本页。</p>
+</main>
+<script>
+const form = document.getElementById('setup');
+const ssid = document.getElementById('ssid');
+const password = document.getElementById('password');
+const button = document.getElementById('submit');
+const status = document.getElementById('status');
+let submitting = false;
+let accepted = false;
+
+async function readStatus() {
+  if (submitting) return;
+  try {
+    const response = await fetch('/setup/status', {signal: AbortSignal.timeout(2500)});
+    if (!response.ok) throw new Error();
+    const {provisioning: state} = await response.json();
+    if (submitting) return;
+    button.disabled = !state?.hotspot_active || state.pending;
+    if (state?.pending) {
+      status.textContent = '正在切换网络，失败时鸭子热点会恢复。';
+    } else if (state?.last_attempt?.outcome === 'failed') {
+      accepted = false;
+      const reason = state.last_attempt.reason;
+      status.textContent = reason === 'bad_key' ? 'Wi-Fi 认证失败，请检查密码。'
+        : reason === 'timeout' ? '20 秒内未能连接并获得地址，请检查网络后重试。'
+        : '连接失败。' + (state.last_attempt.detail || '请检查 Wi-Fi 配置后重试。');
+    } else if (!accepted) {
+      status.textContent = state?.hotspot_active ? '已就绪，可提交 Wi-Fi 配置。' : '正在启动配网热点…';
+    }
+  } catch {
+    if (submitting) return;
+    button.disabled = true;
+    if (!accepted) status.textContent = '正在等待配网服务…';
+  }
+}
+async function readNetworks() {
+  try {
+    const response = await fetch('/setup/scan');
+    if (!response.ok) return;
+    const {networks} = await response.json();
+    document.getElementById('networks').replaceChildren(...networks.map(network => {
+      const option = document.createElement('option');
+      option.value = network.ssid;
+      return option;
+    }));
+  } catch { /* The SSID field also accepts manual entry. */ }
+}
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (button.disabled) return;
+  submitting = true;
+  button.disabled = true;
+  const body = JSON.stringify({ssid: ssid.value, psk: password.value});
+  password.value = '';
+  status.textContent = '正在提交，鸭子切网时本页会断开。';
+  try {
+    const response = await fetch('/setup/connect', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      status.textContent = result.error || '本次配置未受理，请重试。';
+      button.disabled = false;
+    } else {
+      accepted = true;
+      status.textContent = '已受理。切换 Wi-Fi 后，请按下方提示重新打开页面。';
+    }
+  } catch {
+    accepted = true;
+    status.textContent = '连接已断开。请按下方提示重新打开页面，确认配网结果。';
+  } finally {
+    submitting = false;
+  }
+});
+readStatus();
+readNetworks();
+setInterval(readStatus, 2000);
+setInterval(readNetworks, 10000);
+</script>
+</body>
+</html>

@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#10171d" />
+    <title>duck remote · 机器人控制台</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="mobile-driving">
+    <!-- The on-board MJPEG stream (sgs-mediad, on the daemon's --video-port). `?video=` points it
+         elsewhere and `video=off` disables it. -->
+    <div class="mobile-video" aria-hidden="true"><img id="mobileVideo" alt="" /></div>
+    <header class="mobile-hud" aria-label="遥控驾驶">
+      <span id="linkState">连接中</span><span id="powerState">状态未知</span>
+      <span id="driveMode">驱动模式未知</span><span id="deviceState"></span>
+      <div class="hud-metrics" role="group" aria-label="实时指标">
+        <span>电压 <strong id="metricVoltage">— V</strong></span>
+        <span>控制频率 <strong id="metricHz">— Hz</strong></span>
+        <span>舵机最高温 <strong id="metricTemperature">— °C</strong></span>
+        <span>有效关节 <strong id="metricJoints">— / 15</strong></span>
+      </div>
+    </header>
+    <div id="previewBanner" class="preview-banner" hidden>
+      设计预览 · 以下为演示数据，未连接机器人，所有控制指令均已停用。<a href="?">返回实机页面 ↗</a>
+    </div>
+    <main id="driveControls" aria-label="驾驶操作">
+      <div class="pad-sticks">
+        <article class="panel stick-panel">
+          <div class="panel-heading">
+            <h3 id="leftTitle">移动</h3>
+            <span class="key">W A S D</span>
+          </div>
+          <div class="joystick" id="leftStick" role="group" aria-label="左摇杆">
+            <span class="north" id="leftNorth">前进</span
+            ><span class="south" id="leftSouth">后退</span><span class="west" id="leftWest">左移</span
+            ><span class="east" id="leftEast">右移</span>
+            <div class="ring"></div>
+            <div class="cross horizontal"></div>
+            <div class="cross vertical"></div>
+            <div class="knob">✥</div>
+          </div>
+          <div class="axis-values">
+            <span>X <b id="leftX">0.00</b></span
+            ><span>Y <b id="leftY">0.00</b></span>
+          </div>
+        </article>
+        <article class="panel stick-panel">
+          <div class="panel-heading">
+            <h3 id="rightTitle">转向</h3>
+            <span class="key">← ↑ ↓ →</span>
+          </div>
+          <div class="joystick" id="rightStick" role="group" aria-label="右摇杆">
+            <span class="north" id="rightNorth">—</span><span class="south" id="rightSouth">—</span
+            ><span class="west" id="rightWest">左转</span
+            ><span class="east" id="rightEast">右转</span>
+            <div class="ring"></div>
+            <div class="cross horizontal"></div>
+            <div class="cross vertical"></div>
+            <div class="knob">✥</div>
+          </div>
+          <div class="axis-values">
+            <span>X <b id="rightX">0.00</b></span
+            ><span>Y <b id="rightY">0.00</b></span>
+          </div>
+        </article>
+      </div>
+      <div class="mode-buttons" aria-label="驾驶模式">
+        <strong id="modeTitle">驾驶模式</strong>
+        <span id="modeDescription" hidden></span>
+        <button id="headMode">Y · 头部模式</button><button id="bodyMode">B · 体姿模式</button
+        ><button type="button" id="inputMode">输入：触屏 / 键盘</button
+        ><span>WASD 平移 · 方向键转向 · Space 停止</span>
+      </div>
+      <section class="skill-panel" aria-label="遥控与动作">
+        <div class="hud-actions" role="group" aria-label="控制操作">
+          <button type="button" class="action-button" id="claim" title="获取或释放控制权" aria-label="获取或释放控制权"><span aria-hidden="true">◎</span></button>
+          <button type="button" class="action-button" id="init" title="舵机使能" aria-label="舵机使能"><span aria-hidden="true">⚡</span></button>
+          <button type="button" class="action-button" id="start" title="启用策略" aria-label="启用策略"><span id="startIcon" aria-hidden="true">▶</span></button>
+          <button type="button" class="action-button" id="hudData" title="舵机数据" aria-label="舵机数据" aria-controls="hudPanel" aria-expanded="false"><span aria-hidden="true">▤</span></button>
+          <button type="button" class="action-button" id="hudDevice" title="设备与标定" aria-label="设备与标定" aria-controls="devicePanel" aria-expanded="false"><span aria-hidden="true">⚙</span></button>
+          <button type="button" class="action-button" id="hudVideo" title="打开或关闭视频" aria-label="打开或关闭视频" aria-pressed="false" hidden><span aria-hidden="true">◉</span></button>
+        </div>
+        <div class="pad-buttons">
+          <button data-binding="lb" disabled>
+            <span class="binding-name">LB · 读取中</span><span class="binding-help">左脚踢球</span>
+          </button>
+          <button data-binding="rb" disabled>
+            <span class="binding-name">RB · 读取中</span><span class="binding-help">右脚踢球</span>
+          </button>
+          <button data-binding="a" disabled>
+            <span class="binding-name">A · 读取中</span><span class="binding-help">拾取地面物体</span>
+          </button>
+          <button data-binding="x" disabled>
+            <span class="binding-name">X · 读取中</span><span class="binding-help">翻跟头；按住可续接</span>
+          </button>
+          <button data-binding="dpad_down" disabled>
+            <span class="binding-name">方向下 · 读取中</span><span class="binding-help">坐下 / 站起</span>
+          </button>
+        </div>
+        <div class="pad-triggers">
+          <button type="button" id="lt" title="按住欢呼 / 张嘴" aria-label="按住欢呼 / 张嘴"><b>LT</b></button>
+          <button type="button" id="rt" title="鸣叫 / 张嘴" aria-label="鸣叫 / 张嘴"><b>RT</b></button>
+        </div>
+      </section>
+    </main>
+    <aside id="hudPanel" class="mobile-data panel" role="dialog" aria-modal="true" aria-labelledby="dataTitle" hidden>
+      <div class="panel-heading drawer-heading">
+        <h2 id="dataTitle">舵机数据</h2><span class="badge" id="policyRunning" hidden>策略运行中</span>
+        <span id="sampleAge">等待反馈</span>
+        <button type="button" id="hudStop" class="danger-text">■ 停止</button>
+        <button type="button" id="hudClose">收起</button>
+      </div>
+      <section id="servoData" class="drawer-content" aria-label="舵机">
+        <div class="section-heading">
+          <h2>关节反馈</h2>
+          <span class="badge" id="servoSource">等待样本</span>
+        </div>
+        <div class="panel">
+          <div class="table-toolbar">
+            <div class="segments" id="jointFilters">
+              <button class="selected" data-group="all">全部关节</button
+              ><button data-group="left">左腿</button><button data-group="right">右腿</button
+              ><button data-group="head">头部</button>
+            </div>
+            <label class="search"
+              ><span>⌕</span
+              ><input id="jointSearch" type="search" placeholder="搜索 ID / 关节" aria-label="搜索关节"
+            /></label>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>关节 / ID</th>
+                  <th>反馈</th>
+                  <th>实测 °</th>
+                  <th>策略目标 °</th>
+                  <th>误差 °</th>
+                  <th data-col="velocity">速度 rad/s</th>
+                  <th data-col="current">电流 mA</th>
+                </tr>
+              </thead>
+              <tbody id="jointRows"></tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span id="jointCount">15 个关节</span><span>— 表示未上报，不代表零值 · 目标为策略目标</span>
+          </div>
+        </div>
+      </section>
+    </aside>
+    <aside id="devicePanel" class="mobile-data panel" role="dialog" aria-modal="true" aria-labelledby="deviceTitle" hidden>
+      <div class="panel-heading drawer-heading">
+        <h2 id="deviceTitle">设备</h2><span>驾驶输入已暂停</span>
+        <button type="button" id="deviceClose">返回驾驶</button>
+      </div>
+      <div class="drawer-content">
+        <div class="button-row">
+          <button type="button" id="deviceInput">输入：触屏 / 键盘</button>
+          <button type="button" id="select" class="danger-text">短按卸力 · 长按 2 秒关机</button>
+          <button type="button" id="openCalibration" aria-controls="calibrationTools" aria-expanded="false">舵机标定</button>
+        </div>
+        <p class="hint">卸力前请托住机身。</p>
+        <div class="two-col">
+          <article class="panel padded">
+            <h3>驱动与电机</h3>
+            <div class="setting-row">
+              <div>
+                <strong>切换行走 / 轮式</strong>
+                <p>按住 3 秒，等待机器人确认新模式。</p>
+              </div>
+              <button id="switchDrive">长按切换</button>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>重启舵机</strong>
+                <p>是否支持以当前后端实际返回为准。</p>
+              </div>
+              <button id="reboot">重启</button>
+            </div>
+          </article>
+          <article class="panel padded">
+            <h3>连接与能力</h3>
+            <dl class="readout">
+              <div>
+                <dt>连接方式</dt>
+                <dd>浏览器 → duck-remote → robotd</dd>
+              </div>
+              <div>
+                <dt>认证</dt>
+                <dd>局域网无需登录</dd>
+              </div>
+              <div>
+                <dt>状态与健康</dt>
+                <dd>现有接口</dd>
+              </div>
+              <div>
+                <dt>舵机标定与服务管理</dt>
+                <dd id="managementCapability">等待服务能力回报</dd>
+              </div>
+            </dl>
+            <p class="hint">停止移动、暂停策略和释放力矩是不同操作。</p>
+          </article>
+        </div>
+        <details class="panel padded device-runtime">
+          <summary>运行详情</summary>
+          <p class="muted"><span id="metricMissed">等待控制周期统计</span> · <span id="metricHottest">等待温度反馈</span></p>
+          <div class="two-col">
+            <article class="panel padded">
+              <div class="panel-heading">
+                <h3>运动与安全</h3>
+                <span class="badge" id="safetyBadge">未知</span>
+              </div>
+              <dl class="readout">
+                <div>
+                  <dt>本周期策略</dt>
+                  <dd id="statusPolicy">—</dd>
+                </div>
+                <div>
+                  <dt>HOME 状态</dt>
+                  <dd id="statusHome">等待回读</dd>
+                </div>
+                <div>
+                  <dt>实时策略开关</dt>
+                  <dd id="statusEnabled">待回读</dd>
+                </div>
+                <div>
+                  <dt>力矩寄存器确认</dt>
+                  <dd id="statusTorque">待回读</dd>
+                </div>
+                <div>
+                  <dt>请求速度 · m/s, rad/s</dt>
+                  <dd id="statusRequested">—</dd>
+                </div>
+                <div>
+                  <dt>采用速度 · m/s, rad/s</dt>
+                  <dd id="statusApplied">—</dd>
+                </div>
+              </dl>
+              <div class="panel-note" id="statusLimits">等待机器人状态，不判断安全限制。</div>
+            </article>
+            <article class="panel padded">
+              <div class="panel-heading">
+                <h3>IMU 与健康</h3>
+                <span class="badge" id="healthBadge">未知</span>
+              </div>
+              <dl class="readout">
+                <div>
+                  <dt>IMU 就绪</dt>
+                  <dd id="statusImu">—</dd>
+                </div>
+                <div>
+                  <dt>机身重力 · X / Y / Z</dt>
+                  <dd id="statusGravity">—</dd>
+                </div>
+                <div>
+                  <dt>主板温度</dt>
+                  <dd id="statusCpu">—</dd>
+                </div>
+                <div>
+                  <dt>总线连续错误</dt>
+                  <dd id="statusBusErrors">—</dd>
+                </div>
+                <div>
+                  <dt>最近控制周期</dt>
+                  <dd id="statusTickAge">—</dd>
+                </div>
+              </dl>
+              <div class="panel-note" id="healthReason">等待 robot.health 响应。</div>
+            </article>
+            <details class="panel padded">
+              <summary>启动与总线</summary>
+              <p id="startupState">等待启动状态</p>
+              <p id="busState">等待总线状态</p>
+            </details>
+            <article class="panel padded">
+              <div class="panel-heading">
+                <h3>操作与链路事件</h3>
+                <span class="muted">本页会话</span>
+              </div>
+              <ol class="event-list" id="eventList">
+                <li class="empty">尚无事件</li>
+              </ol>
+            </article>
+          </div>
+        </details>
+        <section id="calibrationTools" aria-label="舵机标定" hidden>
+          <div class="calibration-top panel padded">
+            <div>
+              <span class="eyebrow">SERVICE MODE</span>
+              <h3 id="serviceState">等待服务模式</h3>
+              <p>标定前支撑机身，并等待全部关节力矩关闭确认。</p>
+            </div>
+            <div class="button-row">
+              <button disabled id="modeCommissioning">切到标定模式</button
+              ><button disabled id="modeMotion">切到运动模式</button>
+            </div>
+          </div>
+          <div class="calibration-layout">
+            <article class="panel padded reference-panel">
+              <div class="panel-heading">
+                <h3>关节与装配参考</h3>
+                <span class="badge">独立参考</span>
+              </div>
+              <label class="field">选择关节<select id="calJoint"></select></label>
+              <div class="joint-reference">
+                <svg viewBox="0 0 300 220" role="img" aria-label="关节正方向概念示意，非装配姿态">
+                  <path d="M45 180H255M150 180V45" stroke="#33434b" stroke-dasharray="4 5" />
+                  <path d="M150 175V75" stroke="#58717a" stroke-width="19" stroke-linecap="round" />
+                  <path d="m150 175 69-73" stroke="#c7db8a" stroke-width="19" stroke-linecap="round" />
+                  <circle cx="150" cy="175" r="16" fill="#14232b" stroke="#c7db8a" stroke-width="3" />
+                  <path
+                    d="M150 105a70 70 0 0 1 47 19m-1-11 1 11-11-1"
+                    stroke="#c7db8a"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <text x="172" y="88" fill="#c7db8a" font-size="13">+ θ</text>
+                  <text x="125" y="48" fill="#8da0a7" font-size="12">零位轴</text>
+                </svg>
+              </div>
+              <div class="segments reference-tabs">
+                <button class="selected" data-reference="zero">零位说明</button
+                ><button data-reference="positive">正向说明</button
+                ><button data-reference="home">HOME 说明</button>
+              </div>
+              <p id="referenceText" class="panel-note">
+                零位是物理关节角度 0°，与编码器中心 2048、HOME
+                站姿分别核对。图示为方向概念，不代表所选关节的真实装配。
+              </p>
+              <div class="reference-caption">左右以机器人自身为准；本图不会驱动舵机。</div>
+            </article>
+            <div class="workbench">
+              <article class="panel padded">
+                <div class="panel-heading">
+                  <h3>关节工作台</h3>
+                  <span class="badge" id="serviceBadge">等待标定回读</span>
+                </div>
+                <div class="panel-note" id="calibrationStatus">等待标定状态回读</div>
+                <div class="cal-values">
+                  <div>
+                    <span>原始位置</span><strong id="calRawPosition">— <small>counts</small></strong>
+                  </div>
+                  <div>
+                    <span>已标定角度</span><strong id="calPhysicalAngle">— <small>°</small></strong>
+                  </div>
+                  <div><span>力矩确认</span><strong id="calTorqueState" class="unknown">未知</strong></div>
+                </div>
+                <div class="workbench-section">
+                  <h4>01 / 单关节微动</h4>
+                  <div class="fields">
+                    <label class="field"
+                      >目标位置 / counts<input
+                        id="movePosition"
+                        type="number"
+                        disabled
+                        placeholder="等待当前位置"
+                        min="0"
+                        max="4095" /></label
+                    ><label class="field"
+                      >移动时长<select disabled>
+                        <option>2 秒 · 缓慢移动</option>
+                      </select></label
+                    >
+                  </div>
+                  <div class="button-row">
+                    <button disabled id="moveNudgeDown">− 小步</button
+                    ><button disabled id="moveApply">移动到目标</button
+                    ><button disabled id="moveNudgeUp">+ 小步</button
+                    ><button class="danger-text" disabled id="serviceRelax">中止并卸力</button>
+                  </div>
+                  <p class="hint">仅标定模式可用。修改数值后点击执行，不随拖动立即运动。</p>
+                </div>
+                <div class="workbench-section">
+                  <h4>02 / 实际角度与机械限位</h4>
+                  <div class="fields">
+                    <label class="field"
+                      >已知角度 / °<input id="calAngle" type="number" step="0.1" value="0" /></label
+                    ><label class="field"
+                      >编码器递增时<select id="calDirection">
+                        <option value="1">关节角度增加（+1）</option>
+                        <option value="-1">关节角度减少（−1）</option>
+                      </select></label
+                    >
+                  </div>
+                  <div class="fields">
+                    <label class="field"
+                      >实际最小角 / °<input
+                        id="calMin"
+                        type="number"
+                        step="0.1"
+                        placeholder="填写实测限位" /></label
+                    ><label class="field"
+                      >实际最大角 / °<input id="calMax" type="number" step="0.1" placeholder="填写实测限位"
+                    /></label>
+                  </div>
+                  <p class="hint">填写实物当前角度。模型参考不作为机械限位自动保存。</p>
+                  <label class="check"
+                    ><input id="calConfirmed" type="checkbox" />已核对当前关节、实际角度、方向与限位</label
+                  >
+                  <div class="save-row">
+                    <span id="calDraftStatus">本地草稿 · 尚未保存到机器人</span
+                    ><button disabled id="captureJoint">保存并回读</button>
+                  </div>
+                </div>
+              </article>
+              <details class="panel advanced">
+                <summary>高级装配工具 <span>编码器居中 / IMU / 完成标定</span></summary>
+                <div class="padded">
+                  <h3>全部舵机顺序居中</h3>
+                  <p class="muted">2048 是编码器中心，不是物理零位。请先确认装配允许所有关节到达该位置。</p>
+                  <button disabled id="centerServos">顺序回到 2048</button>
+                  <hr />
+                  <h3>IMU 安装核对</h3>
+                  <label class="field"
+                    >安装四元数 / w x y z<input id="imuMount" placeholder="留空则保留配置" /></label
+                  ><button disabled id="verifyImu">保存安装确认</button>
+                  <hr />
+                  <h3>完成标定</h3>
+                  <p class="muted">检查 15 个关节、实际限位和 IMU 安装后，才能启用运动许可。</p>
+                  <button disabled id="completeCalibration">检查并完成标定</button>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+    <div id="hudVideoStatus" class="mobile-video-status" role="status" hidden></div>
+    <div id="feedback" class="mobile-feedback" role="status" aria-live="polite">等待连接机器人。</div>
+    <div class="mobile-stop"><button class="stop" id="stop">■ 停止移动</button></div>
+    <dialog id="confirmDialog">
+      <div class="eyebrow">CONFIRM ACTION</div>
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText"></p>
+      <div class="button-row">
+        <button id="cancelConfirm">取消</button><button class="danger" id="acceptConfirm">确认</button>
+      </div>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>

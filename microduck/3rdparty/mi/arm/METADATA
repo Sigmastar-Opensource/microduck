@@ -1,0 +1,6 @@
+name=sigmastar-iford-mi
+version=Iford BSP release (D2)
+target=armv7-unknown-linux-gnueabihf
+abi=ARMv7 hard-float, glibc
+linkage=runtime-dlopen
+runtime_dir=/customer/microduck/lib/mi

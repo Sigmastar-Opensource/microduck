@@ -1,0 +1,30 @@
+# Keyword display text is matched against kws.toml bindings.
+x iǎo y ā @小鸭
+z uò x ià @坐下
+z uò x ià l ái @坐下来
+zh àn q ǐ l ái @站起来
+q ǐ l ì @起立
+t íng zh ǐ @停止
+t íng x ià l ái @停下来
+q ǔ x iāo @取消
+q ián g ǔn f ān @前滚翻
+f ān g ēn t óu @翻跟头
+j iǎn d ōng x i @捡东西
+d ī t óu j iǎn d ōng x i @低头捡东西
+j iào y ì sh ēng @叫一声
+j iào y ī sh ēng @叫一声
+d ǎ zh āo h u @打招呼
+w èn h ǎo @问好
+d iǎn t óu @点头
+y áo t óu @摇头
+w āi t óu @歪头
+z ǒu y í b ù @走一步
+z ǒu y ī b ù @走一步
+z ǒu y ì x iǎo b ù @走一小步
+z ǒu y ī x iǎo b ù @走一小步
+k āi sh ǐ f ù d ú @开始复读
+j ié sh ù f ù d ú @结束复读
+t īng y īn y uè @听音乐
+j ié sh ù y īn y uè @结束音乐
+g ǎn j ué z ěn m e y àng @感觉怎么样
+x ǐ h uān zh è sh ǒu g ē m a @喜欢这首歌吗
