@@ -41,4 +41,4 @@ fi
 "$D/bin/robotd" --sim "$ADDR" --params "$D2_PARAMS" \
   --socket /run/robotd.sock "$@" >>"$D/robotd.log" 2>&1 &
 "$D/bin/duck-kws" --config "$D/etc/kws.toml" --model-dir "$D/policies/kws" >>"$D/duck-kws.log" 2>&1 &
-echo "robotd --sim $ADDR and duck-remote/duck-kws started (extra: $*); web: http://<D2_IP>:8081; voice: 小鸭; logs in $D"
+echo "robotd --sim $ADDR and duck-remote/duck-kws started (extra: $*); web: http://duck-sigmastar.local:8081/; voice: 小鸭; logs in $D"

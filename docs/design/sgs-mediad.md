@@ -133,8 +133,6 @@ cargo clippy -p sgs-mi --all-targets --target armv7-unknown-linux-gnueabihf
 "$D/bin/sgs-mediad" --iqbin "$D/etc/iqfile/gc2053_2M30fps.bin" --port 8080
 ```
 
-`start-sim.sh` does not, because a simulator has no PAD2 sensor.
-
 ## Validation
 
 Host tests cover the frame fan-out, the multipart framing, request handling and the client bound.

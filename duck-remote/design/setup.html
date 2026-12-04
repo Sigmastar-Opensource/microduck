@@ -29,7 +29,8 @@
     <button id="submit" disabled>连接 Wi-Fi</button>
   </form>
   <p id="status" role="status" aria-live="polite">正在读取配网状态…</p>
-  <p>如果连上了路由器，请把手机切到同一个 Wi-Fi，在路由器的设备列表中找到鸭子的地址，然后打开该地址的 8081 端口。连接失败时，重新连接鸭子热点并打开本页。</p>
+  <p>提交后，请将手机切到目标 Wi-Fi，再打开 <a href="http://duck-sigmastar.local:8081/">http://duck-sigmastar.local:8081/</a>。切网前可长按链接复制地址。</p>
+  <p>配网失败时，请等待 <strong>duck-sigmastar</strong> 热点恢复，再连接热点并打开本页查看结果。</p>
 </main>
 <script>
 const form = document.getElementById('setup');
@@ -54,7 +55,7 @@ async function readStatus() {
       accepted = false;
       const reason = state.last_attempt.reason;
       status.textContent = reason === 'bad_key' ? 'Wi-Fi 认证失败，请检查密码。'
-        : reason === 'timeout' ? '20 秒内未能连接并获得地址，请检查网络后重试。'
+        : reason === 'timeout' ? '启用 Wi-Fi 后未能获得地址，请检查网络后重试。'
         : '连接失败。' + (state.last_attempt.detail || '请检查 Wi-Fi 配置后重试。');
     } else if (!accepted) {
       status.textContent = state?.hotspot_active ? '已就绪，可提交 Wi-Fi 配置。' : '正在启动配网热点…';
@@ -95,11 +96,11 @@ form.addEventListener('submit', async event => {
       button.disabled = false;
     } else {
       accepted = true;
-      status.textContent = '已受理。切换 Wi-Fi 后，请按下方提示重新打开页面。';
+      status.textContent = '已受理。请切换 Wi-Fi 后打开控制台链接。';
     }
   } catch {
     accepted = true;
-    status.textContent = '连接已断开。请按下方提示重新打开页面，确认配网结果。';
+    status.textContent = '连接已断开。请切换 Wi-Fi 后打开控制台链接。';
   } finally {
     submitting = false;
   }

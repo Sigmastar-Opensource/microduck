@@ -13,7 +13,7 @@ sgs-mediad                                   # IQ /customer/microduck/etc/iqfile
 sgs-mediad --iqbin /path/to/other_gc2053_tuning.bin --port 8080
 ```
 
-`3rdparty/start-real.sh` starts it on the D2. `start-sim.sh` does not: a simulator has no PAD2.
+`3rdparty/start-real.sh` starts it on the D2.
 
 ## Why it exists
 

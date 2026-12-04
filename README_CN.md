@@ -20,9 +20,42 @@
 Feetech 舵机，上面挂着浏览器控制台、本地唤醒词和每台机器专属的叫声。所有东西打成一个 ARMv7
 包，解到 `/customer/microduck` 就能跑。
 
+本仓库基于 Pollen Robotics 的官方 Microduck 项目完成 CoMake D2 平台适配（[官方仓库](https://github.com/pollen-robotics/microduck)）。
+飞特（Feetech）HD1910 舵机适配参考了社区复刻项目（[Microduck-kissqy](https://github.com/kissqy/Microduck-kissqy)）。
+
 > **硬件前置条件：** 从零开始构建物理机器人（3D 打印、机械组装、舵机安装与标定）请参考[硬件组装指南](https://github.com/fanhao375/microduck-replica)。
 
-设计与策略来自 Pollen Robotics 的 Microduck。策略在
+> **CoMake D2 板卡资料**
+>
+> V2.0 硬件手册包含主板与扩展板布局、供电、调试串口和摄像头接口说明。
+>
+> [V2.0 硬件手册](https://doc.comake.online/d2_sigdoc_zh/customer/IPC/EnvironmentSetup/Comake_Pi_D2_V2_zh.html)
+>
+> **硬件照片**
+>
+> <table align="center">
+>   <tr>
+>     <td align="center">
+>       <img src="docs/images/hardware/comake-d2-board.jpg" width="380" alt="CoMake D2 板卡">
+>     </td>
+>     <td align="center">
+>       <img src="docs/images/hardware/comake-d2-on-microduck.jpg" width="380" alt="CoMake D2 安装在 Microduck 上">
+>     </td>
+>   </tr>
+>   <tr>
+>     <td colspan="2" align="center">
+>       <img src="docs/images/hardware/comake-d2-vs-radxa-zero3w.jpg" width="500" alt="CoMake D2 与 Radxa Zero 3W 对比">
+>     </td>
+>   </tr>
+>   <tr>
+>     <td colspan="2" align="center">
+>       <sub>CoMake D2 板卡（左上）、安装在 Microduck 机器人上的效果（右上）、与 Radxa Zero 3W 的尺寸对比（下）。<br>
+>       <b>CoMake D2 与 Radxa Zero 3W 引脚兼容</b>，共享相同的 40 针 GPIO 排针布局。</sub>
+>     </td>
+>   </tr>
+> </table>
+
+运动策略源自上游项目，在
 **[microduck_rl](https://github.com/Sigmastar-Opensource/microduck_rl)** 里用 MuJoCo 和 PPO 训练，导出
 ONNX；D2 包通过 `wget` 从网络下载模型，地址为 [`Cargo.toml`](Cargo.toml) 中 `[workspace.metadata.d2]` 的 `policy_base_url`（`https://oss-download.comake.online/comakeweb/sgs-model-zoo/microduck_rl`）。
 
@@ -97,7 +130,7 @@ make image-usb-factory -j16          # 生成空片烧录镜像
 产物在 `project/image/output/images/Usb_Ufu_Upgrade/`，烧录工具也在该目录。切换 defconfig 后必须先
 `make clean`；之后只改 kernel 或 boot 时，可单独 `make linux-kernel`、`make boot` 增量编译。
 
-镜像首次启动后，在板端执行脚本自动配网（USB RNDIS 虚拟网卡，板端地址 `192.168.7.2`）：
+镜像首次启动后，在板端执行脚本建立 USB 调试网络（RNDIS 虚拟网卡，板端地址 `192.168.7.2`）：
 
 ```sh
 sh /customer/sample_code/bin/resource/setup_rndis.sh
@@ -109,7 +142,7 @@ PC 侧出现同一网段的网卡后即可挂载文件：
 mount -t nfs -o nolock -o tcp 192.168.7.20:/d/nfs /mnt
 ```
 
-> 这是开发调试用的 USB 配网；把鸭子接入常规网络仍走 §2.4 的 Wi-Fi 步骤。
+> 这是开发调试用的 USB 网络。让鸭子接入路由器 Wi-Fi 的步骤见 §2.5。
 
 镜像本身不含 microduck 包；包的编译、打包与上板见 §2.2–§2.4。
 
@@ -124,10 +157,10 @@ mount -t nfs -o nolock -o tcp 192.168.7.20:/d/nfs /mnt
   rustup target add armv7-unknown-linux-gnueabihf
   ```
 
-- `zig` 与 `cargo-zigbuild`，提供 linker、C 编译器和 sysroot。`cargo d2` 把 glibc 版本上限固定为板上的 2.33：
+- `zig` 与 `cargo-zigbuild`。
 
   ```sh
-  pip install ziglang          # 也可在 conda 环境里安装，提供 `zig`
+  pip install ziglang          # 也可在 conda 环境里安装
   cargo install cargo-zigbuild
   ```
 - `wget`，用来从网络下载策略（`policy_base_url`）。
@@ -147,9 +180,6 @@ cargo run -p xtask -- d2
 # → microduck.tar.gz 与 microduck.tar.gz.sha256
 ```
 
-二进制不做 strip。如需减小体积，可用 `--strip <tool>` 指定支持 ARMv7 的 `strip`（如厂商的
-`arm-linux-gnueabihf-strip`；宿主机的 x86 `strip` 读不了 ARM ELF）。
-
 策略用 `wget` 从网络下载（`policy_base_url`），入包前要用它自带的元数据校验。`--policy-dir <dir>` 改为从本地检出
 取同一套，`--policy-base-url <url>` 指向镜像。默认的暂存目录是 `dist-armv7/`，`microduck.tar.gz` 和 `microduck.tar.gz.sha256` 生成在当前仓库目录下。
 
@@ -160,41 +190,36 @@ cargo run -p xtask -- d2
    ```sh
    tar -xzf microduck.tar.gz -C /customer      # 生成 /customer/microduck
    cd /customer/microduck
-   chmod +x ./*                                # 给 shell 脚本和二进制文件加可执行权限
    ```
 
-2. 检查 `etc/` 下的配置：`robotd.toml`（应用设置）、`hd1910-calibration.toml`（这只鸭子的舵机与 IMU
-   校准；`[bus].feetech_calibration` 须指向 `/customer/microduck/etc/hd1910-calibration.toml`）、
-   `audio-mixer.tsv`（D2 路由与增益）、`kws.toml`（语音控制）。
-3. 音频：启动时由包内的 `scripts/audio-init.sh` 完成音频初始化，按 `etc/audio-mixer.tsv` 设置混音。
-   可在启动前用 `DUCK_VOICE_SEED` 设置每台机器固定的声音种子（默认 42）；在 `robotd.toml` 里设
-   `audio.enabled = false` 可跳过音频。[声音库使用说明](sounds/README_CN.md)
-4. 使用 `configd` 配置 Wi-Fi，见 [D2 Wi-Fi 配网步骤](3rdparty/README_CN.md#wi-fi-配网)。
-
-5. 启动（先停掉正在运行的服务）：
+2. 确认 `etc/hd1910-calibration.toml` 中的舵机与 IMU 标定适用于当前机器人。包内 `etc/robotd.toml` 的
+   `[bus].feetech_calibration` 默认指向该文件。
+3. 在板端启动机器人。
 
    ```sh
-   ./start-real.sh                   # 真实舵机总线（同时拉起 sgs-mediad 摄像头）
-   ./start-sim.sh <PC_IP:PORT>      # 或用 PC 上的 MuJoCo 本体
+   ./start-real.sh
    ```
 
-   两个脚本都会启动 `configd`、`robotd`、`duck-remote` 和 `duck-kws`，`./start-real.sh` 还会启动 `sgs-mediad`。
-   包内布局和音频配置见 [D2 部署指南](3rdparty/README_CN.md)，MuJoCo 的配置见[仿真指南](docs/robot/simulation.md)。
+   包内配置和日志见 [D2 部署指南](3rdparty/README_CN.md)。
 
 ### 2.5 首次使用
 
-启动后即可使用控制台、语音和摄像头预览。
+启动后，先让鸭子接入 Wi-Fi，再从同一局域网打开控制台和摄像头预览。
 
-- **浏览器控制台**可在可信局域网通过 `http://<D2_IP>:8081/` 打开。实物上电后，先托住机身，再依次点「舵机使能」和「启用策略」。左摇杆控制平移，右摇杆控制转向。按 `Space` 或点「■ 停止移动」可停止移动并保持力矩。[控制台使用说明](duck-remote/README_CN.md)
+1. 用手机连接 `duck-sigmastar` 热点，密码为 `12345678`。
+2. 打开 `http://192.168.43.1:8081/setup`，填写并提交路由器的 WPA2 Wi-Fi 名称和密码。
+3. 配网成功后，把手机切换到同一个 Wi-Fi，打开 `http://duck-sigmastar.local:8081/`。配网失败时，重新连接 `duck-sigmastar`，打开同一页面查看结果。详见 [D2 Wi-Fi 配网](3rdparty/README_CN.md#wi-fi-配网)。
+
+- **浏览器控制台**可在可信局域网通过 `http://duck-sigmastar.local:8081/` 打开。实物上电后，先托住机身，再依次点「舵机使能」和「启用策略」。左摇杆控制平移，右摇杆控制转向。按 `Space` 或点「■ 停止移动」可停止移动并保持力矩。[控制台使用说明](duck-remote/README_CN.md)
 - **语音控制**用「小鸭」唤醒。听到提示音后五秒内说「叫一声」，机器鸭会用叫声回应。[语音使用指南与关键词列表](duck-kws/README_CN.md#关键词)
-- **摄像头预览**随 `start-real.sh` 启动。打开 `http://<D2_IP>:8080/` 查看实时画面。[摄像头服务说明](sgs-mediad/README_CN.md)
+- **摄像头预览**随 `start-real.sh` 启动。打开 `http://duck-sigmastar.local:8080/` 查看实时画面。[摄像头服务说明](sgs-mediad/README_CN.md)
 
 ## 文档索引
 
 | 任务 | 文档 |
 |---|---|
 | 部署到 D2 | [包结构、启动与音频配置](3rdparty/README_CN.md) |
-| 操作机器人 | [`robotctl` 命令速查](docs/robot/cheatsheet.md) · [局域网控制台](duck-remote/README_CN.md) · [仿真](docs/robot/simulation.md) |
+| 操作机器人 | [`robotctl` 命令速查](docs/robot/cheatsheet.md) · [局域网控制台](duck-remote/README_CN.md) |
 | 对接机器人 | [常见问题](docs/faq.md) · [策略清单格式](docs/policy-manifest.md) |
 | 了解 D2 服务 | [系统架构](docs/design/architecture.md) · [控制循环](docs/design/robotd-design.md) · [局域网控制](docs/design/duck-remote.md) · [语音控制](docs/design/voice-control.md) · [摄像头预览](docs/design/sgs-mediad.md) |
 | 参与开发 | [构建、测试与发布](CONTRIBUTING.md) |

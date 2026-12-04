@@ -20,12 +20,48 @@
 Feetech servos from neural policies; a browser console, a local wake-word and a per-robot voice sit
 on top. Everything ships as one ARMv7 package that is unpacked into `/customer/microduck`.
 
+This repository adapts Pollen Robotics' official Microduck project for the CoMake D2
+([upstream repository](https://github.com/pollen-robotics/microduck)). The Feetech HD1910 servo
+adaptation uses the community replica as a reference ([Microduck-kissqy](https://github.com/kissqy/Microduck-kissqy)).
+
 > **Hardware prerequisite:** To build the physical robot from scratch, see the [hardware assembly guide](https://github.com/fanhao375/microduck-replica) for 3D printing, mechanical assembly, servo installation, and calibration.
 
-The design and the policies come from Pollen Robotics' Microduck. The policies are trained in
+> **CoMake D2 board documentation**
+>
+> The V2.0 hardware manual covers the mainboard and expansion board layouts, power,
+> debug UART, and camera connectors.
+>
+> [V2.0 hardware manual](https://doc.comake.online/d2_sigdoc_zh/customer/IPC/EnvironmentSetup/Comake_Pi_D2_V2_zh.html)
+>
+> **Hardware photos**
+>
+> <table align="center">
+>   <tr>
+>     <td align="center">
+>       <img src="docs/images/hardware/comake-d2-board.jpg" width="380" alt="CoMake D2 board">
+>     </td>
+>     <td align="center">
+>       <img src="docs/images/hardware/comake-d2-on-microduck.jpg" width="380" alt="CoMake D2 on Microduck">
+>     </td>
+>   </tr>
+>   <tr>
+>     <td colspan="2" align="center">
+>       <img src="docs/images/hardware/comake-d2-vs-radxa-zero3w.jpg" width="500" alt="CoMake D2 vs Radxa Zero 3W">
+>     </td>
+>   </tr>
+>   <tr>
+>     <td colspan="2" align="center">
+>       <sub>CoMake D2 board (top left), installed on Microduck (top right), and size comparison with Radxa Zero 3W (bottom).<br>
+>       <b>The CoMake D2 is pin-compatible with Radxa Zero 3W</b>, sharing the same 40-pin GPIO header layout.</sub>
+>     </td>
+>   </tr>
+> </table>
+
+The motion policies originate from the upstream project. They are trained in
 **[microduck_rl](https://github.com/Sigmastar-Opensource/microduck_rl)** (MuJoCo and PPO) and exported to
-ONNX; the D2 package downloads the exported set over the network with `wget` from the `policy_base_url` in
-`[workspace.metadata.d2]` in [`Cargo.toml`](Cargo.toml).
+ONNX. The D2 package downloads the exported set with `wget` from the `policy_base_url` in
+`[workspace.metadata.d2]` in [`Cargo.toml`](Cargo.toml). The default URL is
+`https://oss-download.comake.online/comakeweb/sgs-model-zoo/microduck_rl`.
 
 > **Note:** the console on port 8081 has no login. Anyone on the same network can drive the robot,
 > so only use it on a network you trust. On first power-up, hold the duck off the ground until
@@ -101,8 +137,8 @@ The image lands in `project/image/output/images/Usb_Ufu_Upgrade/`, together with
 tools. Always `make clean` after switching defconfig; for later kernel-only or boot-only changes,
 rebuild just those (`make linux-kernel`, `make boot`).
 
-On first boot, configure the network from the board (a USB RNDIS virtual NIC, board address
-`192.168.7.2`):
+On first boot, run the board-side script to set up the USB development network (RNDIS virtual NIC,
+board address `192.168.7.2`):
 
 ```sh
 sh /customer/sample_code/bin/resource/setup_rndis.sh
@@ -114,8 +150,7 @@ Once the PC has an interface on the same subnet, files can be mounted:
 mount -t nfs -o nolock -o tcp 192.168.7.20:/d/nfs /mnt
 ```
 
-> This is the USB network for development; putting a duck on a normal network still uses the Wi-Fi
-> steps in §2.4.
+> This USB network is for development. To connect the duck to your router's Wi-Fi, see §2.5.
 
 The image does not contain the microduck package; building, packaging and installing it are
 §2.2–§2.4.
@@ -132,11 +167,10 @@ Before building the microduck package, prepare the build prerequisites:
   rustup target add armv7-unknown-linux-gnueabihf
   ```
 
-- `zig` and `cargo-zigbuild`, which supply the linker, C compiler and sysroot.
-  `cargo d2` pins the glibc floor to 2.33, the board's own:
+- `zig` and `cargo-zigbuild`.
 
   ```sh
-  pip install ziglang          # or inside a conda env; provides `zig`
+  pip install ziglang          # or inside a conda env
   cargo install cargo-zigbuild
   ```
 - `wget`, to download the policies from the model URL (`policy_base_url`).
@@ -156,10 +190,6 @@ cargo run -p xtask -- d2
 # → microduck.tar.gz and microduck.tar.gz.sha256
 ```
 
-Binaries are packed unstripped. To shrink the package, pass `--strip <tool>` with an
-ARMv7-capable `strip` (e.g. the vendor's `arm-linux-gnueabihf-strip`); the host's x86 `strip`
-cannot read ARM ELF.
-
 The policies are downloaded with `wget` from the model URL (`policy_base_url`) and checked against their own metadata before
 they are staged. `--policy-dir <dir>` takes the same set from a local checkout, and
 `--policy-base-url <url>` points at a mirror. The staging directory defaults to `dist-armv7/`; `microduck.tar.gz` and `microduck.tar.gz.sha256` are written to the current repository directory.
@@ -172,46 +202,36 @@ they are staged. `--policy-dir <dir>` takes the same set from a local checkout, 
    ```sh
    tar -xzf microduck.tar.gz -C /customer      # creates /customer/microduck
    cd /customer/microduck
-   chmod +x ./*                      # make the shell scripts and binaries executable
    ```
 
-2. Review the configuration in `etc/`: `robotd.toml` (application settings), `hd1910-calibration.toml`
-   (servo and IMU calibration for this duck; `[bus].feetech_calibration` must point to
-   `/customer/microduck/etc/hd1910-calibration.toml`), `audio-mixer.tsv` (D2 routes and gains) and
-   `kws.toml` (voice control).
-3. Audio: startup runs the package's own `scripts/audio-init.sh`, which applies `etc/audio-mixer.tsv`.
-   Optionally set a stable per-robot voice with `DUCK_VOICE_SEED`
-   (default 42) before startup. Set `audio.enabled = false` in `robotd.toml` to skip audio. [Sound bank guide](sounds/README.md)
-4. For Wi-Fi provisioning with `configd`, follow the [D2 Wi-Fi setup instructions](3rdparty/README.md#wi-fi-setup).
-
-5. Start (stop any running services first):
+2. Confirm that the servo and IMU calibration in `etc/hd1910-calibration.toml` matches your robot.
+   The packaged `etc/robotd.toml` points `[bus].feetech_calibration` at that file by default.
+3. Start the robot on the board.
 
    ```sh
-   ./start-real.sh                   # physical servo bus (also starts sgs-mediad camera)
-   ./start-sim.sh <PC_IP:PORT>      # or: a MuJoCo body on a PC
+   ./start-real.sh
    ```
 
-   Both scripts start `configd`, `robotd`, `duck-remote` and `duck-kws`. `./start-real.sh` also starts `sgs-mediad`.
-   See the [deployment guide](3rdparty/README.md) for the package layout and audio setup, and the [simulation guide](docs/robot/simulation.md) for MuJoCo setup.
+   Package configuration and logs are documented in the [D2 deployment guide](3rdparty/README.md).
 
 ### 2.5 First use
 
-After startup, try the controls, voice commands and camera preview.
+After startup, join the duck to Wi-Fi so you can open the console and camera preview from the same LAN.
 
-- **Browser console**. On a trusted LAN, open `http://<D2_IP>:8081/`. On the physical robot, support the body before pressing **舵机使能** to enable the servos, then **启用策略** to enable the policy. Use the left stick to move and the right stick to turn. Press `Space` or **■ 停止移动** to stop moving while keeping torque on. [Console guide](duck-remote/README.md)
+1. Connect your phone to the `duck-sigmastar` hotspot with the password `12345678`.
+2. Open `http://192.168.43.1:8081/setup`, then enter and submit your router's WPA2 network name and password.
+3. After the duck joins, switch your phone to the same Wi-Fi and open `http://duck-sigmastar.local:8081/`. If setup fails, reconnect to `duck-sigmastar` and reopen the setup page for the result. See the [D2 Wi-Fi guide](3rdparty/README.md#wi-fi-setup).
+
+- **Browser console**. On a trusted LAN, open `http://duck-sigmastar.local:8081/`. On the physical robot, support the body before pressing **舵机使能** to enable the servos, then **启用策略** to enable the policy. Use the left stick to move and the right stick to turn. Press `Space` or **■ 停止移动** to stop moving while keeping torque on. [Console guide](duck-remote/README.md)
 - **Voice control**. Say 「小鸭」, wait for the cue, then say 「叫一声」 within five seconds to hear the duck chirp. [Voice guide and keyword list](duck-kws/README.md#commands)
-- **Camera preview**. After running `start-real.sh`, open `http://<D2_IP>:8080/` to see the live feed. [Camera service guide](sgs-mediad/README.md)
-
-## Version and license
-
-Version 0.15.1 (`[workspace.package]` in [`Cargo.toml`](Cargo.toml)), Apache-2.0 — see [LICENSE](LICENSE).
+- **Camera preview**. After running `start-real.sh`, open `http://duck-sigmastar.local:8080/` to see the live feed. [Camera service guide](sgs-mediad/README.md)
 
 ## Documentation index
 
 | Task | Documents |
 |---|---|
 | Deploy on D2 | [Package layout, startup and audio setup](3rdparty/README.md) |
-| Operate the robot | [`robotctl` cheat sheet](docs/robot/cheatsheet.md) · [LAN console](duck-remote/README.md) · [Simulation](docs/robot/simulation.md) |
+| Operate the robot | [`robotctl` cheat sheet](docs/robot/cheatsheet.md) · [LAN console](duck-remote/README.md) |
 | Integrate with the robot | [FAQ](docs/faq.md) · [Policy manifest](docs/policy-manifest.md) |
 | Understand D2 services | [Architecture](docs/design/architecture.md) · [Control loop](docs/design/robotd-design.md) · [LAN control](docs/design/duck-remote.md) · [Voice control](docs/design/voice-control.md) · [Camera preview](docs/design/sgs-mediad.md) |
 | Contribute | [Build, test and release](CONTRIBUTING.md) |

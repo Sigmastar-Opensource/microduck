@@ -10,18 +10,13 @@ The [voice-control design](../docs/design/voice-control.md) describes session ti
 
 ## Run on D2
 
-Both D2 startup scripts launch `duck-kws` alongside the browser console. Start the
-one that matches your setup.
+The D2 startup script launches `duck-kws` alongside the browser console.
 
 ```sh
-# Real robot
 /customer/microduck/start-real.sh
-
-# Robot connected to a PC simulator
-/customer/microduck/start-sim.sh <PC_IP:PORT>
 ```
 
-Use the simulator's listening port for `PORT`. The console is available at
+The console is available at
 `http://<D2_IP>:8081/`. Check `/customer/microduck/duck-kws.log` for voice events
 and keyword matches. A match can appear in the log even when the session filters it out.
 See the [logging details](../docs/design/voice-control.md#capture-and-playback).

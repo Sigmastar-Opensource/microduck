@@ -6,14 +6,10 @@ D2 上的本地中文语音控制。说「小鸭」，听到提示音后五秒�
 
 ## 启动
 
-D2 的两个启动脚本都会启动 `duck-kws`，语音和浏览器控制可以同时使用。
+D2 启动脚本会启动 `duck-kws`，语音和浏览器控制可以同时使用。
 
 ```sh
-# 实物
 /customer/microduck/start-real.sh
-
-# 连接 PC 上的 MuJoCo 仿真，PORT 填仿真服务实际监听的端口
-/customer/microduck/start-sim.sh <PC_IP:PORT>
 ```
 
 浏览器控制台位于 `http://<D2_IP>:8081/`。语音日志在 `/customer/microduck/duck-kws.log`。日志中出现关键词表示识别到了词，是否执行还取决于当前会话状态。[日志说明](../docs/design/voice-control.md#capture-and-playback)

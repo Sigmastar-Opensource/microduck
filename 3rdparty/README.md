@@ -14,8 +14,8 @@ D2 mixer setup. Do not run the RK/Armbian codec provisioning on D2.
 ## Package and configuration
 
 `cargo d2` builds `duck-kws` with the Iford IPU backend and `sgs-mediad` with the Iford media
-backend. The deployment package carries the MI runtime under `lib/mi/` and both startup scripts
-set `SGS_MI_LIB_DIR` to that directory. See the [runtime-loading details](../sgs-mi/README.md).
+backend. The deployment package carries the MI runtime under `lib/mi/`. The startup script sets
+`SGS_MI_LIB_DIR` to that directory. See the [runtime-loading details](../sgs-mi/README.md).
 
 Run `cargo run -p xtask -- d2` after `cargo d2`. The default staging directory is `dist-armv7`,
 and the default archive and checksum are `microduck.tar.gz` and `microduck.tar.gz.sha256` in the
@@ -29,8 +29,7 @@ seven slots are the daemon's own `[policy]` slots, and a test holds the two list
 slot is fetched with `wget` and checked before it is staged: the file's sha256 must be what both
 metadata documents name, and the documents must agree on the slot. `--policy-dir <dir>` takes the
 same set from a checkout instead of the network — `../policies` has that layout — and
-`--policy-base-url <url>` points at a mirror. `--strip <tool>` strips the staged copies; a package
-for a board wants the ARMv7 toolchain's `strip`, and a test run does not care.
+`--policy-base-url <url>` points at a mirror.
 
 Packaging copies the ALSA 1.2.14 ARMv7 runtime from
 [`3rdparty/alsa/arm/`](alsa/arm/).
@@ -66,59 +65,50 @@ refreshed `.default` copies. When deploying to an existing board, preserve its a
 `etc/robotd.toml` to `/customer/microduck/etc/hd1910-calibration.toml` if the setting is missing.
 Configurations with `audio.enabled = false` keep audio disabled until that setting is changed.
 
-### Wi-Fi setup
-
-Both `start-real.sh` and `start-sim.sh` launch `configd --d2-wifi` from the D2 package and point `duck-remote` at `/run/configd.sock` for browser setup. `configd` writes to `configd.log` in the package directory. Keep `etc/configd/` when upgrading the board to retain its saved Wi-Fi settings.
-
-For automatic real-machine startup, call `/customer/microduck/start-real.sh` from the existing board boot hook after `/customer` and `/dev/pts` are mounted. Remove the standalone BSP supplicant startup hook. Disable the BSP debug telnet service on images used for wireless deployment.
-
-On first start, connect your phone to the `duck-setup` hotspot; its password is `12345678`. Open `http://192.168.43.1:8081/setup`, enter the router's WPA2 SSID and password, and submit. After a successful join, move the phone to the router's Wi-Fi and get the board's new IP from the router. On failure, reconnect to the setup hotspot and reopen the page for the result.
-
-See [the D2 provisioning design](../docs/design/app-path-design.md#d2-browser-provisioning) for the connection window and fallback behavior.
-
 ## Startup
 
-- `./start-real.sh [--no-policy]` runs `robotd` on the physical bus and starts `configd`, `duck-remote`, `duck-kws` and `sgs-mediad`.
-- `./start-sim.sh <PC_IP:PORT> [--no-policy]` runs `robotd` with a PC MuJoCo body and D2 audio and starts `configd`, `duck-remote` and `duck-kws`.
+`./start-real.sh [--no-policy]` runs `robotd` on the physical bus and starts `configd`, `duck-remote`, `duck-kws` and `sgs-mediad`.
 
-Both entry points start the HTTP/WebSocket bridge at `http://<D2_IP>:8081`, using
+The script starts the HTTP/WebSocket bridge at `http://<D2_IP>:8081`, using
 `/run/robotd.sock`, and write its output to `remote.log`. Voice control runs alongside
 the webpage, listens for “小鸭”, and waits five seconds for a command. Its configuration
 is `etc/kws.toml` and its output is `duck-kws.log`.
 
 On the physical bus, `sgs-mediad` serves the GC2053 (PAD2) camera as MJPEG at `http://<D2_IP>:8080/`;
 its output is `sgs-mediad.log`. The D2 image ships no IQ file, so the package carries the GC2053 ISP
-bin at `etc/iqfile/gc2053_2M30fps.bin` and `start-real.sh` points `--iqbin` at it. `start-sim.sh`
-does not start it, because a simulator has no PAD2 sensor. It owns the ISP/SCL/JPEG hardware, so run
-one instance at a time; it coexists with duck-kws, which uses the IPU. See
+bin at `etc/iqfile/gc2053_2M30fps.bin` and `start-real.sh` points `--iqbin` at it. `sgs-mediad`
+owns the ISP/SCL/JPEG hardware, so run one instance at a time. It coexists with duck-kws, which uses the IPU. See
 [`docs/design/sgs-mediad.md`](../docs/design/sgs-mediad.md).
 
-When restarting an entry point, stop any currently running services first.
-Both body entry points read `etc/robotd.toml` through robotd's Rust parser
-(`robotd --params ... audio-bank`). When audio is enabled, they check for an existing
-robotd/aplay/arecord process while excluding the short-lived `audio-bank` probe itself, apply
-`etc/audio-mixer.tsv`, then run the package's `sounds ensure-bank` with the configured bank path.
-Robotd starts with that same TOML file.
-Read-only and commissioning modes skip audio preparation.
+For automatic startup of the physical robot, run `/customer/microduck/start-real.sh` from the board's
+boot hook after `/customer` and `/dev/pts` are mounted. If the BSP image has standalone supplicant
+or `/customer/audio-init.sh` hooks, disable them when configuring boot. Disable BSP debug Telnet on
+images used for wireless deployment.
 
-Initialization and bank-generation output goes to `audio-init.log`. Failures are reported and
-startup continues with robotd's existing optional-audio behavior. Persistent configuration is
-never rewritten. Set `audio.enabled = false` to skip audio. No new retry service or runtime
-configuration override is introduced.
+## First use
 
-Disable any BSP boot hook that still invokes `/customer/audio-init.sh`; the package invokes its
-own `scripts/audio-init.sh`. Initialization must run with audio applications stopped. Separately
-launched audio programs must respect the same ordering; the entry points do not supervise them.
+### Wi-Fi setup
 
-Startup and manual mixer initialization use `scripts/alsa-env.sh` to select the package's
-libraries, ALSA configuration and plugin directory. The initializer calls `bin/amixer` by its
-absolute path. For interactive playback or capture, set `D` to the absolute package directory
-and source `"$D/scripts/alsa-env.sh"` in the current shell. For manual `alsactl init`, pass
-`-i "$D/share/alsa/init/00main"` to select the packaged init data.
+After startup, connect your phone to `duck-sigmastar` (password `12345678`). Open
+`http://192.168.43.1:8081/setup` and submit your router's WPA2 network name and password. Once the duck
+joins, switch your phone to the router's Wi-Fi and open `http://duck-sigmastar.local:8081/`.
+If setup fails, reconnect to `duck-sigmastar` and reopen the setup page for the result.
 
-Voice identity defaults to `DUCK_VOICE_SEED=42`. Override it with a stable per-robot u32 integer
-before startup. A changed seed regenerates the bank and changes the voice. The bank path is read
-from `audio.bank`, including locally edited paths.
+Wi-Fi diagnostics go to `configd.log`. Keep `etc/configd/` across upgrades to retain the saved
+Wi-Fi settings. See the [D2 provisioning design](../docs/design/app-path-design.md#d2-browser-provisioning)
+for mDNS requirements and hotspot fallback.
+
+## Audio configuration and diagnostics
+
+With audio enabled, the startup script prepares the mixer and sound bank automatically and logs
+both to `audio-init.log`. Read-only and commissioning modes skip audio preparation. Set
+`audio.enabled = false` in `etc/robotd.toml` to disable audio or use `audio.bank` to set the bank path.
+To choose a voice for a robot, set `DUCK_VOICE_SEED` to a fixed u32 integer before startup. The
+seed defaults to 42. Changing it regenerates the bank and changes the voice. See the
+[sound bank guide](../sounds/README.md).
+
+For interactive playback or capture, set `D` to the absolute package directory and source
+`"$D/scripts/alsa-env.sh"` to select the packaged ALSA environment.
 
 ## Mixer configuration
 
@@ -134,17 +124,8 @@ Validate without hardware:
 sh scripts/audio-init.sh --check etc/audio-mixer.tsv
 ```
 
-Apply with all audio applications stopped:
-
-```sh
-sh scripts/audio-init.sh etc/audio-mixer.tsv
-```
-
-The script waits up to 15 seconds for `/dev/snd/controlC0`, uses raw `amixer controls/cset`
-instead of the simple mixer, mutes Line Out, applies the profile, and unmutes only on success.
-`Line Playback Switch` is managed by the script and must not appear in the configuration.
-A failure after muting leaves output muted. No background recording is started. Application
-playback must match card 0; the D2 default is `plughw:0`.
+The script manages `Line Playback Switch`. Leave that control out of the configuration. A failure
+after muting leaves the output muted. Use card 0 for playback. The D2 default is `plughw:0`.
 
 Defaults are SoC playback gain 0 dB, codec PCM -12 dB, DAC-to-line 0 dB, Line Out 0 dB,
 and capture PGA +30 dB. Mixer success can update only regmap cache; verify I2C, clocks and

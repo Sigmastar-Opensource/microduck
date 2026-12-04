@@ -4,7 +4,7 @@
 
 `robotd` runs the 50 Hz control loop for Microduck. On D2 it reads the IMU, drives the servos and runs the installed motion policies. In simulation it connects to a MuJoCo body on the PC.
 
-Start it through `start-real.sh` or `start-sim.sh <PC_IP:PORT>` in `/customer/microduck`. Both scripts load `etc/robotd.toml` and write to `robotd.log`. Check the running daemon before enabling the servos.
+On D2, run `/customer/microduck/start-real.sh`. The script loads `etc/robotd.toml` and writes to `robotd.log`. Check the running daemon before enabling the servos.
 
 ```sh
 /customer/microduck/bin/robotctl --robot-socket /run/robotd.sock health

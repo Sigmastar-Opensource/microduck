@@ -38,6 +38,7 @@ sha2 = "0.11.0"
 # shipped artifact carries two D-Bus stacks, since btd links libdbus through bluer. Worth
 # revisiting if bluer ever grows a zbus backend.
 [target.'cfg(target_os = "linux")'.dependencies]
+mdns-sd = { version = "0.22.1", default-features = false, features = ["async"] }
 zbus = "5"
 # For `StreamExt` over zbus's signal streams. zbus 5 re-exports `futures_core` (the `Stream` trait)
 # but not `futures_util` (the combinators), and the connect path has to consume NM's `StateChanged`

@@ -34,4 +34,4 @@ if ! pidof duck-remote >/dev/null 2>&1; then
 fi
 "$D/bin/duck-kws" --config "$D/etc/kws.toml" --model-dir "$D/policies/kws" >>"$D/duck-kws.log" 2>&1 &
 "$D/bin/sgs-mediad" --iqbin "$D/etc/iqfile/gc2053_2M30fps.bin" --port 8080 >>"$D/sgs-mediad.log" 2>&1 &
-echo "robotd/duck-remote/duck-kws/sgs-mediad started; web: http://<D2_IP>:8081; mjpeg: http://<D2_IP>:8080/; voice: 小鸭; logs in $D"
+echo "robotd/duck-remote/duck-kws/sgs-mediad started; web: http://duck-sigmastar.local:8081/; mjpeg: http://duck-sigmastar.local:8080/; voice: 小鸭; logs in $D"

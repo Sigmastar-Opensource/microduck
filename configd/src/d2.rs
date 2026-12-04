@@ -15,14 +15,19 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::process::{Child, Command};
-use tokio::sync::{Mutex, RwLock, mpsc};
+use tokio::sync::{Mutex, RwLock, mpsc, watch};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
+
+mod mdns;
 
 const AP_IP: Ipv4Addr = Ipv4Addr::new(192, 168, 43, 1);
 const JOIN: Duration = Duration::from_secs(20);
 const COMMAND: Duration = Duration::from_secs(3);
+const RADIO_SETTLE: Duration = Duration::from_secs(5);
+const MODE_READY: Duration = Duration::from_secs(15);
 const BSP: &str = "/customer/sample_code/bin/wifi/Sstar_iot_supplicant";
-const AP_SSID: &str = "duck-setup";
+const BSP_DIR: &str = "/customer/sample_code/bin/wifi";
+const AP_SSID: &str = "duck-sigmastar";
 const AP_KEY: &str = "12345678";
 
 pub struct D2Net {
@@ -36,6 +41,7 @@ struct Inner {
     ap_key: String,
     radio: Mutex<Option<Radio>>,
     view: RwLock<View>,
+    station_ip: watch::Sender<Option<Ipv4Addr>>,
 }
 
 #[derive(Default)]
@@ -56,9 +62,9 @@ struct Radio {
 }
 
 impl Radio {
-    fn start(dir: &Path) -> NetResult<Self> {
-        // A previous configd may have died without removing the vendor socket.
-        let socket = dir.join("server_socket");
+    fn start(_dir: &Path) -> NetResult<Self> {
+        // The BSP supplicant creates server_socket in its working directory.
+        let socket = Path::new(BSP_DIR).join("server_socket");
         let _ = std::fs::remove_file(&socket);
         // Line-buffer vendor stdout without depending on libutil, absent on D2.
         let flags = libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC;
@@ -82,7 +88,7 @@ impl Radio {
         }
         let slave = unsafe { File::from_raw_fd(slave_fd) };
         let supplicant = Command::new(BSP)
-            .current_dir(dir)
+            .current_dir(BSP_DIR)
             .stdin(Stdio::null())
             .stdout(slave)
             .stderr(Stdio::null())
@@ -169,6 +175,8 @@ impl Radio {
 
     async fn ready(&mut self) -> NetResult<()> {
         let deadline = Instant::now() + Duration::from_secs(8);
+        // The BSP needs time to initialize the radio even if the command socket already exists.
+        sleep(RADIO_SETTLE).await;
         while !self.socket.exists() && Instant::now() < deadline {
             sleep(Duration::from_millis(100)).await;
         }
@@ -254,6 +262,7 @@ impl D2Net {
                 .and_then(|()| fs::set_permissions(path, fs::Permissions::from_mode(0o700)))
                 .map_err(|e| format!("cannot initialize D2 Wi-Fi directories: {e}"))?;
         }
+        let (station_ip, station_updates) = watch::channel(None);
         let inner = Arc::new(Inner {
             dir,
             run,
@@ -264,13 +273,25 @@ impl D2Net {
                 pending: true,
                 ..View::default()
             }),
+            station_ip,
         });
+        tokio::spawn(mdns::run(station_updates));
         tokio::spawn(Arc::clone(&inner).supervise());
         Ok(Self { inner })
     }
 }
 
 impl Inner {
+    fn set_station(&self, view: &mut View, station: Option<(String, Ipv4Addr)>) {
+        let ip = station.as_ref().map(|(_, ip)| *ip);
+        view.station = station;
+        self.station_ip.send_if_modified(|current| {
+            let changed = *current != ip;
+            *current = ip;
+            changed
+        });
+    }
+
     fn saved(&self) -> Option<NetConnectParams> {
         let params = serde_json::from_slice(&fs::read(self.dir.join("station.json")).ok()?).ok()?;
         validate(&params).ok()?;
@@ -295,7 +316,7 @@ impl Inner {
                                         .as_mut()
                                         .is_some_and(|dhcp| matches!(dhcp.try_wait(), Ok(None)))
                             } else {
-                                view.station = station(&status);
+                                self.set_station(&mut view, station(&status));
                                 true
                             }
                         }
@@ -310,7 +331,7 @@ impl Inner {
                     }
                     let mut view = self.view.write().await;
                     view.ap = false;
-                    view.station = None;
+                    self.set_station(&mut view, None);
                     view.pending = true;
                     drop(view);
                     if had_radio {
@@ -333,7 +354,7 @@ impl Inner {
     async fn initialize(&self, boot: bool) -> NetResult<Radio> {
         let mut radio = Radio::start(&self.run)?;
         radio.ready().await?;
-        if boot && let Some(params) = self.saved() {
+        if let Some(params) = self.saved() {
             let result = self.join(&mut radio, &params).await;
             let connected = matches!(result, ConnectResult::Connected { .. });
             self.view.write().await.last = Some(result);
@@ -345,7 +366,7 @@ impl Inner {
         }
         // Scan before opening the hotspot. D2 rejects active scans in AP mode.
         let _ = radio.command("auto_reconn 0").await;
-        if radio.command("wifi_mode STA").await.is_ok() {
+        if boot && radio.command("wifi_mode STA").await.is_ok() {
             let _ = self.refresh(&mut radio).await;
         }
         self.start_ap(&mut radio).await?;
@@ -353,6 +374,10 @@ impl Inner {
     }
 
     async fn start_ap(&self, radio: &mut Radio) -> NetResult<()> {
+        {
+            let mut view = self.view.write().await;
+            self.set_station(&mut view, None);
+        }
         radio.stop_dhcp().await;
         radio.command("wifi_mode AP").await?;
         radio
@@ -363,19 +388,16 @@ impl Inner {
             .await?;
         radio.command("set_ap_cfg key_mgmt WPA2").await?;
         radio.command("enable_ap_cfg").await?;
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + MODE_READY;
         loop {
             let status = timeout_at(deadline, radio.command("status"))
                 .await
-                .map_err(|_| "D2 AP did not become ready")??;
+                .map_err(|_| "D2 AP did not acquire its local address")??;
             if field(&status, "wifi_mode") == Some("AP")
                 && field(&status, "wpa_state") == Some("ACTIVE")
                 && ipv4_on_wlan(AP_IP)
             {
                 break;
-            }
-            if Instant::now() >= deadline {
-                return Err("D2 AP did not acquire its local address".into());
             }
             sleep(Duration::from_millis(150)).await;
         }
@@ -396,7 +418,6 @@ impl Inner {
         }
         radio.dhcp = Some(child);
         let mut view = self.view.write().await;
-        view.station = None;
         view.ap = true;
         tracing::info!(ssid = %self.ap_ssid, ip = %AP_IP, "D2 setup hotspot ready");
         Ok(())
@@ -406,23 +427,9 @@ impl Inner {
         radio.stop_dhcp().await;
         let mut view = self.view.write().await;
         view.ap = false;
-        view.station = None;
+        self.set_station(&mut view, None);
         drop(view);
         radio.command("auto_reconn 0").await?;
-        radio.command("wifi_mode STA").await?;
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            let status = timeout_at(deadline, radio.command("status"))
-                .await
-                .map_err(|_| "D2 STA mode not ready")??;
-            if field(&status, "wifi_mode") == Some("STA") {
-                break;
-            }
-            if Instant::now() >= deadline {
-                return Err("D2 STA mode not ready".into());
-            }
-            sleep(Duration::from_millis(150)).await;
-        }
         radio.command("clear_network").await?;
         // The vendor tokenizer supports quoted values. validate() rejects quotes and controls.
         radio
@@ -435,6 +442,7 @@ impl Inner {
             ))
             .await?;
         radio.command("set_network key_mgmt WPA2").await?;
+        radio.command("wifi_mode STA").await?;
         // Clear any stale address left by the previous activation before accepting a new one.
         let status = timeout(
             COMMAND,
@@ -458,14 +466,19 @@ impl Inner {
         }
         radio.auth_failed = false;
         tracing::info!(ssid = %params.ssid, "starting D2 Wi-Fi connection");
+        if let Err(e) = radio.command("enable_network").await {
+            return failed(ConnectFailure::Other, e);
+        }
         let deadline = Instant::now() + JOIN;
         let result = timeout_at(deadline, async {
-            radio.command("enable_network").await?;
+            // Let association and DHCP start before the first status request.
+            sleep(RADIO_SETTLE).await;
             loop {
                 let status = radio.command("status").await?;
                 if let Some((ssid, ip)) = station(&status).filter(|(ssid, _)| ssid == &params.ssid)
                 {
-                    self.view.write().await.station = Some((ssid.clone(), ip));
+                    let mut view = self.view.write().await;
+                    self.set_station(&mut view, Some((ssid.clone(), ip)));
                     return Ok::<_, String>(ConnectResult::Connected {
                         ssid,
                         ip4: Some(ip.to_string()),
@@ -524,7 +537,7 @@ impl Inner {
         view.last = Some(result.clone());
         view.pending = false;
         if !healthy {
-            view.station = None;
+            self.set_station(&mut view, None);
         }
         (result, healthy)
     }

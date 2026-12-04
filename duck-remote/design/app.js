@@ -1057,9 +1057,10 @@ function renderConsole() {
   );
   if (!s && state) setText('powerState', '状态已过期');
   const volts = h?.battery?.volts,
+    percent = h?.battery?.percent,
     hz = s?.loop?.hz,
     temperature = h?.motors?.max_c;
-  setText('metricVoltage', `${numberText(volts, 2)} V`);
+  setText('metricVoltage', `${numberText(percent, 0)}%`);
   setText('metricHz', `${numberText(hz && hz > 0 ? hz : null)} Hz`);
   setText('metricTemperature', `${numberText(temperature)} °C`);
   setText('metricMissed', s ? `累计超期 ${s.loop?.missed ?? '—'} 次` : '等待有效控制周期');
@@ -1447,7 +1448,7 @@ function initializePreview() {
   consoleData.homed = true;
   consoleData.health = {
     healthy: true,
-    battery: { volts: 7.62 },
+    battery: { volts: 7.62, percent: 68.75 },
     motors: { max_c: 38.2, hottest: 'left_knee' },
     cpu_temp_c: 46.3,
     imu: { ready: true },
